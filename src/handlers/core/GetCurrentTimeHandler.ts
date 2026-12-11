@@ -4,7 +4,7 @@ import { BaseToolHandler } from "./BaseToolHandler.js";
 import { GetCurrentTimeInput } from "../../tools/registry.js";
 import { createStructuredResponse } from "../../utils/response-builder.js";
 import { isValidTimeZone } from "../../utils/datetime.js";
-import { getDefaultCalendarId } from "../../config/AppConfig.js";
+import { getDefaultCalendarId, isDefaultCalendarConfigured } from "../../config/AppConfig.js";
 import { GetCurrentTimeResponse } from "../../types/structured-responses.js";
 
 export class GetCurrentTimeHandler extends BaseToolHandler {
@@ -30,8 +30,21 @@ export class GetCurrentTimeHandler extends BaseToolHandler {
             }
             timezone = validArgs.timeZone;
         } else {
+            // When a default calendar is configured, resolve its time zone ONCE
+            // through the first account that can read it (selected account first,
+            // then the rest) so the answer does not depend on which account happens
+            // to be first. With no configuration, keep the historical per-account
+            // 'primary' lookup.
+            let resolved: string | undefined;
+            if (isDefaultCalendarConfigured()) {
+                const orderedClients = [
+                    oauth2Client,
+                    ...Array.from(accounts.values()).filter(c => c !== oauth2Client)
+                ];
+                resolved = await this.resolveDefaultCalendarTimezoneOnce(orderedClients);
+            }
             try {
-                timezone = await this.getCalendarTimezone(oauth2Client, getDefaultCalendarId());
+                timezone = resolved ?? await this.getCalendarTimezone(oauth2Client, getDefaultCalendarId());
                 if (timezone === 'UTC') {
                     const sys = this.getSystemTimeZone();
                     if (sys !== 'UTC') timezone = sys;

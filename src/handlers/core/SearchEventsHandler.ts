@@ -40,13 +40,44 @@ export class SearchEventsHandler extends BaseToolHandler {
         let accountCalendarMap: Map<string, string[]>;
         const resolutionWarnings: string[] = [];
 
-        // 'primary' is a per-account alias, not a calendar name: fan it out to every
-        // selected account instead of routing it through the registry, whose deduplication
-        // resolves the alias to a single account and would drop the others' primaries.
-        if (selectedAccounts.size > 1 && calendarNamesOrIds.length === 1 && calendarNamesOrIds[0] === 'primary') {
-            accountCalendarMap = new Map(Array.from(selectedAccounts.keys(), (accountId) => [accountId, ['primary']]));
-        } else if (selectedAccounts.size > 1 || calendarNamesOrIds.length > 1) {
-            // Multi-account or multi-calendar: route calendars to their owning accounts
+        if (selectedAccounts.size > 1) {
+            // Multi-account: route named calendars to their owning accounts using
+            // CalendarRegistry. 'primary' is a per-account alias, not a calendar name:
+            // fan it out to every selected account instead of routing it through the
+            // registry, whose deduplication resolves the alias to a single account and
+            // would drop the others' primaries. A mixed request like ['primary', 'Work']
+            // queries every account's primary plus each named calendar's owning account.
+            const hasPrimaryAlias = calendarNamesOrIds.includes('primary');
+            const nonAliasCalendars = calendarNamesOrIds.filter(id => id !== 'primary');
+
+            let resolvedMap = new Map<string, string[]>();
+            if (nonAliasCalendars.length > 0) {
+                const { resolved, warnings } = await this.calendarRegistry.resolveCalendarsToAccounts(
+                    nonAliasCalendars,
+                    selectedAccounts
+                );
+                resolvedMap = resolved;
+                resolutionWarnings.push(...warnings);
+            }
+
+            accountCalendarMap = new Map();
+            for (const accountId of selectedAccounts.keys()) {
+                const calendars = hasPrimaryAlias ? ['primary'] : [];
+                const resolvedCalendars = resolvedMap.get(accountId);
+                if (resolvedCalendars) {
+                    calendars.push(...resolvedCalendars);
+                }
+                if (calendars.length > 0) {
+                    accountCalendarMap.set(accountId, calendars);
+                }
+            }
+
+            // If no calendars could be resolved on any account, throw error
+            if (!hasPrimaryAlias && accountCalendarMap.size === 0) {
+                await this.throwNoCalendarsFoundError(calendarNamesOrIds, selectedAccounts);
+            }
+        } else if (calendarNamesOrIds.length > 1) {
+            // Single account, multiple calendars: route calendars to their owning accounts
             const { resolved, warnings } = await this.calendarRegistry.resolveCalendarsToAccounts(
                 calendarNamesOrIds,
                 selectedAccounts

@@ -448,6 +448,8 @@ describe('GoogleCalendarMcpServer', () => {
     });
 
     it('find-and-book-meeting uses defaults for optional args', async () => {
+      // Pin the env var so a developer .env cannot change the default under test
+      vi.stubEnv('GOOGLE_CALENDAR_MCP_DEFAULT_CALENDAR_ID', '');
       const callback = await initAndGetPromptCallback('find-and-book-meeting');
       const result = await callback({
         title: 'Sync',
@@ -459,6 +461,31 @@ describe('GoogleCalendarMcpServer', () => {
 
       expect(text).toContain('primary');
       expect(text).toContain('none specified');
+    });
+
+    it('daily-agenda-brief uses the configured default calendar when set', async () => {
+      vi.stubEnv('GOOGLE_CALENDAR_MCP_DEFAULT_CALENDAR_ID', 'family@example.com');
+      const callback = await initAndGetPromptCallback('daily-agenda-brief');
+      const result = await callback({});
+      const text = result.messages[0].content.text;
+
+      expect(text).toContain('family@example.com');
+      expect(text).not.toContain('"calendarId":"primary"');
+    });
+
+    it('find-and-book-meeting uses the configured default calendar when set', async () => {
+      vi.stubEnv('GOOGLE_CALENDAR_MCP_DEFAULT_CALENDAR_ID', 'family@example.com');
+      const callback = await initAndGetPromptCallback('find-and-book-meeting');
+      const result = await callback({
+        title: 'Sync',
+        durationMinutes: 30,
+        windowStart: '2026-03-10T09:00:00',
+        windowEnd: '2026-03-10T17:00:00'
+      });
+      const text = result.messages[0].content.text;
+
+      expect(text).toContain('Target calendar: family@example.com');
+      expect(text).toContain('"id":"family@example.com"');
     });
   });
 
@@ -547,5 +574,6 @@ describe('GoogleCalendarMcpServer', () => {
 
   afterEach(() => {
     process.env.NODE_ENV = originalEnv;
+    vi.unstubAllEnvs();
   });
 });

@@ -3,6 +3,7 @@ import { OAuth2Client } from "google-auth-library";
 import { GaxiosError } from 'gaxios';
 import { calendar_v3, google } from "googleapis";
 import { getCredentialsProjectId } from "../../auth/utils.js";
+import { getDefaultCalendarId } from "../../config/AppConfig.js";
 import { CalendarRegistry } from "../../services/CalendarRegistry.js";
 import { validateAccountId } from "../../auth/paths.js";
 import { convertToRFC3339 } from "../../utils/datetime.js";
@@ -517,12 +518,20 @@ Original error: ${errorMessage}`
     }
 
     /**
-     * Gets the default timezone for a calendar, falling back to UTC if not available.
+     * Gets the default timezone for a calendar via this client's account, falling
+     * back to UTC if not available.
      *
-     * A calendar with no timeZone field, or one missing from the account's calendar list
-     * (403/404, e.g. a calendar shared by ID), falls back to UTC. Other failures (timeouts,
-     * rate limits, 5xx) also fall back on read paths, with a stderr warning, but throw on
-     * write paths so an event is never written at a silently shifted time.
+     * Reads the calendar list first, then the calendar metadata endpoint (which works
+     * for calendars absent from the account's list, e.g. shared by ID with a service
+     * account). A calendar with no timeZone field, or one missing from both, falls back
+     * to UTC. Other failures (timeouts, rate limits, 5xx) also fall back on read paths,
+     * with a stderr warning, but throw on write paths so an event is never written at a
+     * silently shifted time.
+     *
+     * Note: this is a per-account, per-call lookup. When a deployment configures
+     * GOOGLE_CALENDAR_MCP_DEFAULT_CALENDAR_ID, prefer resolveDefaultCalendarTimezoneOnce
+     * so every account agrees on the configured calendar's zone instead of each account
+     * reporting its own 'primary' zone (or UTC when it cannot read the default).
      * @param client OAuth2Client
      * @param calendarId Calendar ID
      * @param operation 'write' when the result determines a stored event time
@@ -568,6 +577,58 @@ Original error: ${errorMessage}`
         } catch {
             return null;
         }
+    }
+
+    /**
+     * Strict timezone read for a calendar via one account: tries the calendar list,
+     * then the calendar metadata endpoint. Never throws and never falls back to UTC —
+     * returns null when this account cannot read the calendar's time zone, so callers
+     * can try the next account instead of silently shifting event times.
+     */
+    protected async tryGetCalendarTimezoneStrict(client: OAuth2Client, calendarId: string): Promise<string | null> {
+        try {
+            const calendar = this.getCalendar(client);
+            const response = await calendar.calendarList.get({ calendarId });
+            if (response.data?.timeZone) {
+                return response.data.timeZone;
+            }
+        } catch {
+            // fall through to the metadata endpoint
+        }
+        return this.tryGetCalendarMetadataTimezone(client, calendarId);
+    }
+
+    /**
+     * Resolves the default calendar's time zone once, consistently, across accounts.
+     *
+     * When GOOGLE_CALENDAR_MCP_DEFAULT_CALENDAR_ID names a shared calendar, each
+     * account would otherwise report its own 'primary' zone (or UTC when it cannot
+     * read the default at all) — different accounts could resolve the same naive
+     * times differently. This walks the given clients in order and returns the first
+     * account that can read the configured calendar's zone. If no account can read
+     * it and the default is not 'primary', falls back to the first account that can
+     * read its own 'primary' calendar. Returns undefined when nothing is readable,
+     * leaving callers to their historical per-account fallback.
+     */
+    protected async resolveDefaultCalendarTimezoneOnce(
+        clients: OAuth2Client[]
+    ): Promise<string | undefined> {
+        const defaultCalendarId = getDefaultCalendarId();
+        for (const client of clients) {
+            const timezone = await this.tryGetCalendarTimezoneStrict(client, defaultCalendarId);
+            if (timezone) {
+                return timezone;
+            }
+        }
+        if (defaultCalendarId !== 'primary') {
+            for (const client of clients) {
+                const timezone = await this.tryGetCalendarTimezoneStrict(client, 'primary');
+                if (timezone) {
+                    return timezone;
+                }
+            }
+        }
+        return undefined;
     }
 
     /**

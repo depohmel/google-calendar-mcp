@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { FreeBusyEventHandler } from '../../../handlers/core/FreeBusyEventHandler.js';
 import { OAuth2Client } from 'google-auth-library';
 import { CalendarRegistry } from '../../../services/CalendarRegistry.js';
@@ -58,6 +58,10 @@ describe('FreeBusyEventHandler', () => {
 
     // Mock getCalendarTimezone
     vi.spyOn(handler as any, 'getCalendarTimezone').mockResolvedValue('America/Los_Angeles');
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   describe('Basic FreeBusy Query', () => {
@@ -213,6 +217,8 @@ describe('FreeBusyEventHandler', () => {
     });
 
     it('should use calendar default timezone when not specified', async () => {
+      // Pin the env var so a developer .env cannot change the default under test
+      vi.stubEnv('GOOGLE_CALENDAR_MCP_DEFAULT_CALENDAR_ID', '');
       const spy = vi.spyOn(handler as any, 'getCalendarTimezone');
       mockCalendar.freebusy.query.mockResolvedValue({ data: { calendars: {} } });
 
@@ -225,6 +231,53 @@ describe('FreeBusyEventHandler', () => {
       await handler.runTool(args, mockAccounts);
 
       expect(spy).toHaveBeenCalledWith(mockOAuth2Client, 'primary');
+      expect(mockCalendar.freebusy.query).toHaveBeenCalledWith({
+        requestBody: expect.objectContaining({
+          timeZone: 'America/Los_Angeles'
+        })
+      });
+    });
+
+    it('should resolve the configured default calendar timezone once when set', async () => {
+      vi.stubEnv('GOOGLE_CALENDAR_MCP_DEFAULT_CALENDAR_ID', 'family@example.com');
+      const strictSpy = vi.spyOn(handler as any, 'tryGetCalendarTimezoneStrict').mockResolvedValue('Europe/Berlin');
+      const tzSpy = vi.spyOn(handler as any, 'getCalendarTimezone');
+      mockCalendar.freebusy.query.mockResolvedValue({ data: { calendars: {} } });
+
+      const args = {
+        timeMin: '2025-01-15T00:00:00',
+        timeMax: '2025-01-15T23:59:59',
+        calendars: [{ id: 'family@example.com' }]
+      };
+
+      await handler.runTool(args, mockAccounts);
+
+      expect(strictSpy).toHaveBeenCalledWith(mockOAuth2Client, 'family@example.com');
+      // The once-resolved zone is used directly; no per-account fallback lookup
+      expect(tzSpy).not.toHaveBeenCalled();
+      expect(mockCalendar.freebusy.query).toHaveBeenCalledWith({
+        requestBody: expect.objectContaining({
+          timeZone: 'Europe/Berlin'
+        })
+      });
+    });
+
+    it('should fall back to the primary calendar timezone when no account can read the configured default', async () => {
+      vi.stubEnv('GOOGLE_CALENDAR_MCP_DEFAULT_CALENDAR_ID', 'family@example.com');
+      vi.spyOn(handler as any, 'tryGetCalendarTimezoneStrict').mockImplementation(
+        async (_client: any, calendarId: string) => (calendarId === 'primary' ? 'America/Los_Angeles' : null)
+      );
+      mockCalendar.freebusy.query.mockResolvedValue({ data: { calendars: {} } });
+
+      const args = {
+        timeMin: '2025-01-15T00:00:00',
+        timeMax: '2025-01-15T23:59:59',
+        calendars: [{ id: 'family@example.com' }]
+      };
+
+      await handler.runTool(args, mockAccounts);
+
+      // Falls back to 'primary', not UTC
       expect(mockCalendar.freebusy.query).toHaveBeenCalledWith({
         requestBody: expect.objectContaining({
           timeZone: 'America/Los_Angeles'

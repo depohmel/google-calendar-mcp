@@ -159,7 +159,9 @@ case; it is only needed if you want the service account to act *as* a user.
   invite attendees without Domain-Wide Delegation of Authority"*. Everything else —
   creating, updating, deleting, searching, free/busy — works normally.
 - **`calendarId` must be explicit.** `primary` refers to the service account's own,
-  empty calendar; pass the calendar's address (e.g. `you@gmail.com`) instead.
+  empty calendar; pass the calendar's address (e.g. `you@gmail.com`) instead — or set
+  `GOOGLE_CALENDAR_MCP_DEFAULT_CALENDAR_ID` to the shared calendar's address so calls
+  that omit `calendarId` target it instead of the empty `primary` calendar.
 - **`list-calendars` returns nothing.** A calendar shared with a service account does not
   appear in its `calendarList` unless explicitly added. Address calendars by id.
 
@@ -328,7 +330,7 @@ CLI flags take precedence over environment variables. Malformed values (for exam
 | `GOOGLE_CALENDAR_MCP_TOKEN_PATH` |  | `$XDG_CONFIG_HOME/google-calendar-mcp/tokens.json` | Custom token storage location |
 | `XDG_CONFIG_HOME` |  | `~/.config` | Base config directory for token storage (ignored if GOOGLE_CALENDAR_MCP_TOKEN_PATH is set) |
 | `GOOGLE_ACCOUNT_MODE` |  | `normal` | Account nickname used for single-account operations and the `auth` command |
-| `GOOGLE_CALENDAR_MCP_DEFAULT_CALENDAR_ID` |  | `primary` | Calendar ID used when a tool call omits `calendarId`. Set it to a calendar the credentials actually own (e.g. a shared calendar ID) when the Google `primary` alias is not readable; the literal `primary` value still works when passed explicitly |
+| `GOOGLE_CALENDAR_MCP_DEFAULT_CALENDAR_ID` |  | `primary` | Calendar ID used when a tool call omits `calendarId`: `list-events`, `search-events`, and `create-events` query it, and `get-freebusy`, `get-current-time`, and the agenda prompts resolve naive times in its time zone. Set it to a calendar the credentials can access (e.g. a shared calendar ID) when the Google `primary` alias is not readable; the literal `primary` value still works when passed explicitly |
 | `ENABLED_TOOLS` | `--enable-tools` | all tools | Comma-separated list of tools to expose (see Tool Filtering) |
 | `TRANSPORT` | `--transport` | `stdio` | Transport type: `stdio` or `http` |
 | `PORT` | `--port` | `3000` | HTTP transport port (1-65535) |

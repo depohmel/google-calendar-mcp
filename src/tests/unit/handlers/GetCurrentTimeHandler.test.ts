@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { GetCurrentTimeHandler } from '../../../handlers/core/GetCurrentTimeHandler.js';
 import { OAuth2Client } from 'google-auth-library';
 import { McpError, ErrorCode } from '@modelcontextprotocol/sdk/types.js';
@@ -9,8 +9,13 @@ describe('GetCurrentTimeHandler', () => {
   } as unknown as OAuth2Client;
   const mockAccounts = new Map([['test', mockOAuth2Client]]);
 
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   describe('runTool', () => {
     it('should return current time without timezone parameter using primary calendar timezone', async () => {
+      vi.stubEnv('GOOGLE_CALENDAR_MCP_DEFAULT_CALENDAR_ID', '');
       const handler = new GetCurrentTimeHandler();
       // Mock calendar timezone to avoid real API calls in unit tests
       const spy = vi.spyOn(GetCurrentTimeHandler.prototype as any, 'getCalendarTimezone').mockResolvedValue('America/Los_Angeles');
@@ -26,6 +31,37 @@ describe('GetCurrentTimeHandler', () => {
       expect(response.offset).toBeDefined();
       expect(response.isDST).toBeTypeOf('boolean');
       spy.mockRestore();
+    });
+
+    it('should resolve the configured default calendar timezone once across accounts', async () => {
+      vi.stubEnv('GOOGLE_CALENDAR_MCP_DEFAULT_CALENDAR_ID', 'shared@example.com');
+      const secondClient = { getAccessToken: vi.fn().mockResolvedValue({ token: 'mock-token-2' }) } as unknown as OAuth2Client;
+      const accounts = new Map([['first', mockOAuth2Client], ['second', secondClient]]);
+      const strictSpy = vi.spyOn(GetCurrentTimeHandler.prototype as any, 'tryGetCalendarTimezoneStrict')
+        .mockImplementation(async (client: OAuth2Client, calendarId: string) =>
+          client === secondClient && calendarId === 'shared@example.com' ? 'Europe/Berlin' : null);
+      const handler = new GetCurrentTimeHandler();
+      const result = await handler.runTool({}, accounts);
+
+      const response = JSON.parse(result.content[0].text as string);
+      expect(response.timezone).toBe('Europe/Berlin');
+      // The selected account is queried first, then the remaining accounts,
+      // so the answer does not depend on which account happens to be first.
+      expect(strictSpy.mock.calls.map((call: any[]) => call[0])).toEqual([mockOAuth2Client, secondClient]);
+      strictSpy.mockRestore();
+    });
+
+    it('should fall back to the primary calendar timezone when no account can read the configured default', async () => {
+      vi.stubEnv('GOOGLE_CALENDAR_MCP_DEFAULT_CALENDAR_ID', 'shared@example.com');
+      const strictSpy = vi.spyOn(GetCurrentTimeHandler.prototype as any, 'tryGetCalendarTimezoneStrict')
+        .mockImplementation(async (_client: OAuth2Client, calendarId: string) =>
+          calendarId === 'primary' ? 'America/Los_Angeles' : null);
+      const handler = new GetCurrentTimeHandler();
+      const result = await handler.runTool({}, mockAccounts);
+
+      const response = JSON.parse(result.content[0].text as string);
+      expect(response.timezone).toBe('America/Los_Angeles');
+      strictSpy.mockRestore();
     });
 
     it('should return current time with valid timezone parameter', async () => {
@@ -108,6 +144,7 @@ describe('GetCurrentTimeHandler', () => {
 
   describe('output format', () => {
     it('should include all required fields in response without timezone', async () => {
+      vi.stubEnv('GOOGLE_CALENDAR_MCP_DEFAULT_CALENDAR_ID', '');
       const handler = new GetCurrentTimeHandler();
       const spy = vi.spyOn(GetCurrentTimeHandler.prototype as any, 'getCalendarTimezone').mockResolvedValue('America/Los_Angeles');
       const result = await handler.runTool({}, mockAccounts);

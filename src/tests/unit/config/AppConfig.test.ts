@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import * as path from 'path';
 import { readdirSync, readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
-import { ConfigError, formatResolvedConfig, getDefaultCalendarId, getServiceAccountConfig, loadAppConfig } from '../../../config/AppConfig.js';
+import { ConfigError, formatResolvedConfig, getDefaultCalendarId, getServiceAccountConfig, isDefaultCalendarConfigured, loadAppConfig } from '../../../config/AppConfig.js';
 
 // Minimal env so tests don't depend on the developer's shell
 const baseEnv = (overrides: Record<string, string> = {}): NodeJS.ProcessEnv => ({
@@ -26,6 +26,14 @@ describe('loadAppConfig', () => {
     expect(config.sources.transport).toBe('default');
     expect(config.sources.port).toBe('default');
     expect(config.sources.oauthRedirectBase).toBe('default');
+    expect(config.defaultCalendarId).toBe('primary');
+    expect(config.sources.defaultCalendarId).toBe('default');
+  });
+
+  it('reads the default calendar ID from the environment', () => {
+    const config = loadAppConfig([], baseEnv({ GOOGLE_CALENDAR_MCP_DEFAULT_CALENDAR_ID: 'unit-test-calendar@group.calendar.google.com' }));
+    expect(config.defaultCalendarId).toBe('unit-test-calendar@group.calendar.google.com');
+    expect(config.sources.defaultCalendarId).toBe('env');
   });
 
   it('normalizes GOOGLE_OAUTH_REDIRECT_BASE, keeping a path prefix and dropping a trailing slash', () => {
@@ -167,6 +175,12 @@ describe('formatResolvedConfig', () => {
     expect(output).toContain('port: 4000 (env)');
     expect(output).toContain('host: 127.0.0.1 (default)');
     expect(output).toContain('accountMode: normal (default)');
+    expect(output).toContain('defaultCalendarId: primary (default)');
+  });
+
+  it('lists the default calendar ID with its env source when configured', () => {
+    const output = formatResolvedConfig(loadAppConfig([], baseEnv({ GOOGLE_CALENDAR_MCP_DEFAULT_CALENDAR_ID: 'unit-test-calendar@group.calendar.google.com' })));
+    expect(output).toContain('defaultCalendarId: unit-test-calendar@group.calendar.google.com (env)');
   });
 
   it('omits HTTP-only settings for stdio', () => {
@@ -187,6 +201,25 @@ describe('getDefaultCalendarId', () => {
   it('returns the configured calendar ID', () => {
     expect(getDefaultCalendarId({ GOOGLE_CALENDAR_MCP_DEFAULT_CALENDAR_ID: 'unit-test-calendar@group.calendar.google.com' }))
       .toBe('unit-test-calendar@group.calendar.google.com');
+  });
+
+  it('trims surrounding whitespace so a stray space cannot break calendar resolution', () => {
+    expect(getDefaultCalendarId({ GOOGLE_CALENDAR_MCP_DEFAULT_CALENDAR_ID: '  unit-test-calendar@group.calendar.google.com  ' }))
+      .toBe('unit-test-calendar@group.calendar.google.com');
+    expect(getDefaultCalendarId({ GOOGLE_CALENDAR_MCP_DEFAULT_CALENDAR_ID: '   ' })).toBe('primary');
+  });
+});
+
+describe('isDefaultCalendarConfigured', () => {
+  it('is false when the variable is unset, empty, or blank', () => {
+    expect(isDefaultCalendarConfigured({})).toBe(false);
+    expect(isDefaultCalendarConfigured({ GOOGLE_CALENDAR_MCP_DEFAULT_CALENDAR_ID: '' })).toBe(false);
+    expect(isDefaultCalendarConfigured({ GOOGLE_CALENDAR_MCP_DEFAULT_CALENDAR_ID: '   ' })).toBe(false);
+  });
+
+  it('is true when a calendar ID is configured', () => {
+    expect(isDefaultCalendarConfigured({ GOOGLE_CALENDAR_MCP_DEFAULT_CALENDAR_ID: 'unit-test-calendar@group.calendar.google.com' }))
+      .toBe(true);
   });
 });
 

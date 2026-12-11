@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { CreateEventsHandler } from '../../../handlers/core/CreateEventsHandler.js';
 import { OAuth2Client } from 'google-auth-library';
 import { GaxiosError } from 'gaxios';
@@ -74,6 +74,10 @@ describe('CreateEventsHandler', () => {
       calendarId: 'primary',
       wasAutoSelected: true
     });
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   describe('Happy Path', () => {
@@ -385,6 +389,8 @@ describe('CreateEventsHandler', () => {
     });
 
     it('should default calendarId to primary when neither shared nor per-event specified', async () => {
+      // Pin the env var so a developer .env cannot change the default under test
+      vi.stubEnv('GOOGLE_CALENDAR_MCP_DEFAULT_CALENDAR_ID', '');
       const getClientSpy = vi.spyOn(handler as any, 'getClientWithAutoSelection');
       mockCalendar.events.insert.mockResolvedValue({ data: makeMockEvent() });
 
@@ -398,6 +404,64 @@ describe('CreateEventsHandler', () => {
 
       // Pre-validate call uses 'primary' as default
       expect(getClientSpy).toHaveBeenCalledWith(undefined, 'primary', mockAccounts, 'write');
+    });
+
+    it('should use GOOGLE_CALENDAR_MCP_DEFAULT_CALENDAR_ID as the default calendarId when set', async () => {
+      vi.stubEnv('GOOGLE_CALENDAR_MCP_DEFAULT_CALENDAR_ID', 'family-calendar@example.com');
+      // Echo the requested calendarId so insert() receives what the handler resolved
+      const getClientSpy = vi.spyOn(handler as any, 'getClientWithAutoSelection').mockImplementation(
+        async (_account: any, calendarId: string) => ({
+          client: mockOAuth2Client,
+          accountId: 'test',
+          calendarId,
+          wasAutoSelected: true
+        })
+      );
+      mockCalendar.events.insert.mockResolvedValue({ data: makeMockEvent() });
+
+      const args = {
+        events: [
+          { summary: 'Event', start: '2025-06-15T10:00:00', end: '2025-06-15T11:00:00' },
+        ]
+      };
+
+      await handler.runTool(args, mockAccounts);
+
+      // Pre-validation and insert both target the configured default calendar
+      expect(getClientSpy).toHaveBeenCalledWith(undefined, 'family-calendar@example.com', mockAccounts, 'write');
+      expect(mockCalendar.events.insert).toHaveBeenCalledWith(
+        expect.objectContaining({ calendarId: 'family-calendar@example.com' })
+      );
+    });
+
+    it('should skip the upfront default-calendar check when every event carries an explicit calendarId', async () => {
+      // The configured default is not writable on the selected account, but every
+      // event overrides calendarId, so the call must not fail upfront.
+      vi.stubEnv('GOOGLE_CALENDAR_MCP_DEFAULT_CALENDAR_ID', 'unwritable-default@example.com');
+      const getClientSpy = vi.spyOn(handler as any, 'getClientWithAutoSelection').mockImplementation(
+        async (_account: any, calendarId: string) => ({
+          client: mockOAuth2Client,
+          accountId: 'test',
+          calendarId,
+          wasAutoSelected: true
+        })
+      );
+      mockCalendar.events.insert.mockResolvedValue({ data: makeMockEvent() });
+
+      const args = {
+        events: [
+          { summary: 'Event', start: '2025-06-15T10:00:00', end: '2025-06-15T11:00:00', calendarId: 'explicit@example.com' },
+        ]
+      };
+
+      await handler.runTool(args, mockAccounts);
+
+      // No upfront validation against the (unwritable) default calendar
+      expect(getClientSpy).not.toHaveBeenCalledWith(undefined, 'unwritable-default@example.com', mockAccounts, 'write');
+      // The explicit per-event calendar is still used
+      expect(mockCalendar.events.insert).toHaveBeenCalledWith(
+        expect.objectContaining({ calendarId: 'explicit@example.com' })
+      );
     });
 
     it('should use ?? (nullish coalescing) so empty string per-event values are respected', async () => {

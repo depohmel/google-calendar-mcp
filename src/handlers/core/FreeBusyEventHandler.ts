@@ -7,7 +7,7 @@ import { FreeBusyResponse, BusySlot } from '../../types/structured-responses.js'
 import { createStructuredResponse } from '../../utils/response-builder.js';
 import { McpError, ErrorCode } from '@modelcontextprotocol/sdk/types.js';
 import { convertToRFC3339 } from '../../utils/datetime.js';
-import { getDefaultCalendarId } from '../../config/AppConfig.js';
+import { getDefaultCalendarId, isDefaultCalendarConfigured } from '../../config/AppConfig.js';
 
 interface FreeBusyCalendarResult {
   busy: BusySlot[];
@@ -28,8 +28,16 @@ export class FreeBusyEventHandler extends BaseToolHandler {
     // Get clients for specified accounts (or all if not specified)
     const selectedAccounts = this.getClientsForAccounts(args.account, accounts);
 
+    // When a default calendar is configured, resolve its time zone ONCE through the
+    // first account that can read it, so every account interprets the naive
+    // timeMin/timeMax in the same zone. An explicit timeZone parameter always wins;
+    // with no configuration, keep the historical per-account 'primary' lookup.
+    const sharedTimezone = validArgs.timeZone ?? (isDefaultCalendarConfigured()
+      ? await this.resolveDefaultCalendarTimezoneOnce(Array.from(selectedAccounts.values()))
+      : undefined);
+
     // Query freebusy from all selected accounts and merge results
-    const mergedCalendars = await this.queryFreeBusyMultiAccount(selectedAccounts, validArgs);
+    const mergedCalendars = await this.queryFreeBusyMultiAccount(selectedAccounts, validArgs, sharedTimezone);
 
     const response: FreeBusyResponse = {
       timeMin: validArgs.timeMin,
@@ -42,7 +50,8 @@ export class FreeBusyEventHandler extends BaseToolHandler {
 
   private async queryFreeBusyMultiAccount(
     accounts: Map<string, OAuth2Client>,
-    args: GetFreeBusyInput
+    args: GetFreeBusyInput,
+    sharedTimezone?: string
   ): Promise<Record<string, FreeBusyCalendarResult>> {
     const mergedCalendars: Record<string, FreeBusyCalendarResult> = {};
     const calendarIds = args.calendars.map(c => c.id);
@@ -87,7 +96,7 @@ export class FreeBusyEventHandler extends BaseToolHandler {
             ...args,
             calendars: args.calendars.filter(c => calendarsForAccount.includes(c.id))
           };
-          const result = await this.queryFreeBusy(client, filteredArgs);
+          const result = await this.queryFreeBusy(client, filteredArgs, sharedTimezone);
           return { accountId, result, error: null, calendarsQueried: calendarsForAccount };
         } catch (error) {
           // Log but don't fail - other accounts might succeed
@@ -139,18 +148,20 @@ export class FreeBusyEventHandler extends BaseToolHandler {
 
   private async queryFreeBusy(
     client: OAuth2Client,
-    args: GetFreeBusyInput
+    args: GetFreeBusyInput,
+    sharedTimezone?: string
   ): Promise<GoogleFreeBusyResponse> {
     try {
       const calendar = this.getCalendar(client);
 
       // Determine timezone with correct precedence:
       // 1. Explicit timeZone parameter (highest priority)
-      // 2. Default calendar's default timezone (fallback)
-      // 3. UTC if calendar timezone retrieval fails
+      // 2. Once-resolved default calendar timezone (when a default calendar is
+      //    configured, every account uses the same zone — see runTool)
+      // 3. Per-account default calendar timezone ('primary' when unconfigured)
+      // 4. UTC if calendar timezone retrieval fails
       // getCalendarTimezone falls back to UTC (with a stderr warning) on read paths
-      // The default calendar is GOOGLE_CALENDAR_MCP_DEFAULT_CALENDAR_ID, else 'primary'
-      const timezone = args.timeZone || await this.getCalendarTimezone(client, getDefaultCalendarId());
+      const timezone = args.timeZone || sharedTimezone || await this.getCalendarTimezone(client, getDefaultCalendarId());
 
       // Convert time boundaries to RFC3339 format for Google Calendar API
       // This handles both timezone-aware and timezone-naive datetime strings

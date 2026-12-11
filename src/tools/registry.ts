@@ -275,7 +275,7 @@ export const ToolSchemas = {
     account: multiAccountSchema,
     calendarId: z.union([
       z.string().describe(
-        "Calendar identifier(s) to query. Accepts calendar IDs (e.g., 'primary', 'user@gmail.com') OR calendar names (e.g., 'Work', 'Personal'). Single calendar: 'primary'. Multiple calendars: array ['Work', 'Personal'] or JSON string '[\"Work\", \"Personal\"]' Optional: omit to use the configured default calendar (GOOGLE_CALENDAR_MCP_DEFAULT_CALENDAR_ID, falling back to 'primary')"
+        "Omit to use the server's default calendar (GOOGLE_CALENDAR_MCP_DEFAULT_CALENDAR_ID, falling back to 'primary'). Accepts calendar IDs (e.g., 'user@gmail.com') OR calendar names (e.g., 'Work', 'Personal'). Single calendar: 'primary'. Multiple calendars: array ['Work', 'Personal'] or JSON string '[\"Work\", \"Personal\"]'. An explicit 'primary' queries every selected account's primary calendar."
       ),
       z.array(z.string().min(1))
         .min(1, "At least one calendar ID is required")
@@ -298,7 +298,7 @@ export const ToolSchemas = {
     account: multiAccountSchema,
     calendarId: z.union([
       z.string().describe(
-        "Calendar identifier(s) to search. Accepts calendar IDs (e.g., 'primary', 'user@gmail.com') OR calendar names (e.g., 'Work', 'Personal'). Single calendar: 'primary'. Multiple calendars: array ['Work', 'Personal'] or JSON string '[\"Work\", \"Personal\"]'"
+        "Omit to use the server's default calendar (GOOGLE_CALENDAR_MCP_DEFAULT_CALENDAR_ID, falling back to 'primary'). Accepts calendar IDs (e.g., 'user@gmail.com') OR calendar names (e.g., 'Work', 'Personal'). Single calendar: 'primary'. Multiple calendars: array ['Work', 'Personal'] or JSON string '[\"Work\", \"Personal\"]'. An explicit 'primary' queries every selected account's primary calendar."
       ),
       z.array(z.string())
     ]).transform((val) => {
@@ -313,7 +313,7 @@ export const ToolSchemas = {
         return val;
       }
       return val;
-    }).describe("Calendar identifier(s) to search. Accepts calendar IDs or names. Single or multiple calendars supported. Optional: omit to use the configured default calendar (GOOGLE_CALENDAR_MCP_DEFAULT_CALENDAR_ID, falling back to 'primary').").optional(),
+    }).describe("Omit to use the server's default calendar (GOOGLE_CALENDAR_MCP_DEFAULT_CALENDAR_ID, falling back to 'primary'). Accepts calendar IDs (e.g., 'user@gmail.com') OR calendar names (e.g., 'Work', 'Personal'). Single or multiple calendars supported; an explicit 'primary' queries every selected account's primary calendar.").optional(),
     query: z.string().describe(
       "Free text search query (searches summary, description, location, attendees, etc.)"
     ),
@@ -521,7 +521,7 @@ export const ToolSchemas = {
       .optional()
       .describe("Default account for all events. Individual events can override this."),
     calendarId: z.string().optional().describe(
-      "Default calendar ID for all events (use 'primary' for the main calendar). Individual events can override this. Optional: omit to use the configured default calendar (GOOGLE_CALENDAR_MCP_DEFAULT_CALENDAR_ID, falling back to 'primary')."
+      "Omit to use the server's default calendar (GOOGLE_CALENDAR_MCP_DEFAULT_CALENDAR_ID, falling back to 'primary'). Default calendar ID for all events (use 'primary' for the main calendar). Individual events can override this."
     ),
     timeZone: ianaTimeZone().optional().describe(
       "Default IANA timezone for all events (e.g., 'America/Los_Angeles'). Individual events can override this."
