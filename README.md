@@ -296,6 +296,7 @@ Along with the normal capabilities you would expect for a calendar integration y
 | `get-current-time` | Get current date and time in calendar's timezone |
 | `list-colors` | List legacy event colors, plus a calendar's event labels (custom colors) when given `calendarId` |
 | `manage-accounts` | Add, list, or remove connected Google accounts |
+| `get-account-mode` | Report whether the server runs as a service account or user OAuth |
 
 ## Documentation
 
@@ -369,9 +370,9 @@ npx @cocal/google-calendar-mcp start --enable-tools list-events,create-event,get
 }
 ```
 
-**Available tool names:** `list-calendars`, `list-events`, `search-events`, `get-event`, `list-colors`, `create-event`, `create-events`, `update-event`, `delete-event`, `get-freebusy`, `get-current-time`, `respond-to-event`, `manage-accounts`
+**Available tool names:** `list-calendars`, `list-events`, `search-events`, `get-event`, `list-colors`, `create-event`, `create-events`, `update-event`, `delete-event`, `get-freebusy`, `get-current-time`, `respond-to-event`, `manage-accounts`, `get-account-mode`
 
-**Note:** The `manage-accounts` tool is always available regardless of filtering, as it's needed for authentication management.
+**Note:** The `manage-accounts` and `get-account-mode` tools are always available regardless of filtering, as they're needed for authentication management and mode introspection.
 
 When tool filtering is active, the server provides instructions to the AI assistant listing which tools are disabled. This allows the AI to inform users that additional functionality exists but is currently unavailable, without consuming the full token cost of those tool schemas.
 

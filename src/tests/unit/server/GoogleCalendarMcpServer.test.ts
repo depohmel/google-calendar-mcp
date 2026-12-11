@@ -140,7 +140,7 @@ describe('GoogleCalendarMcpServer', () => {
     expect(state.tokenManagerLoadAllAccounts).toHaveBeenCalledTimes(1);
     expect(state.toolRegistryRegisterAll).toHaveBeenCalledTimes(1);
     expect(state.mcpServerInstance.tool).not.toHaveBeenCalled();
-    expect(state.registerTool).toHaveBeenCalledTimes(1);
+    expect(state.registerTool).toHaveBeenCalledTimes(2);
     expect(state.registerPrompt).toHaveBeenCalledTimes(2);
     expect(state.registerResource).toHaveBeenCalledTimes(1);
     expect(state.registerTool).toHaveBeenCalledWith(
@@ -153,6 +153,21 @@ describe('GoogleCalendarMcpServer', () => {
           readOnlyHint: false,
           destructiveHint: true,
           idempotentHint: false,
+          openWorldHint: false
+        }
+      }),
+      expect.any(Function)
+    );
+    expect(state.registerTool).toHaveBeenCalledWith(
+      'get-account-mode',
+      expect.objectContaining({
+        title: 'Get Account Mode',
+        description: expect.any(String),
+        inputSchema: {},
+        annotations: {
+          readOnlyHint: true,
+          destructiveHint: false,
+          idempotentHint: true,
           openWorldHint: false
         }
       }),
@@ -195,6 +210,20 @@ describe('GoogleCalendarMcpServer', () => {
     await server.initialize();
 
     expect(state.tokenManagerValidateTokens).not.toHaveBeenCalled();
+  });
+
+  it('reports user mode from the get-account-mode tool', async () => {
+    const server = new GoogleCalendarMcpServer({
+      transport: { type: 'stdio' },
+      debug: false
+    } as any);
+
+    await server.initialize();
+
+    const call = state.registerTool.mock.calls.find((c: any[]) => c[0] === 'get-account-mode');
+    expect(call).toBeDefined();
+    const result = await call![2]({});
+    expect(JSON.parse(result.content[0].text)).toEqual({ mode: 'user' });
   });
 
   it('starts stdio transport when configured', async () => {
@@ -296,6 +325,16 @@ describe('GoogleCalendarMcpServer', () => {
 
       expect(state.detectServiceAccountKey).toHaveBeenCalledTimes(1);
       expect(state.initializeOAuth2Client).toHaveBeenCalledWith(SERVICE_ACCOUNT);
+    });
+
+    it('reports service-account mode from the get-account-mode tool', async () => {
+      await initServiceAccountServer();
+
+      const call = state.registerTool.mock.calls.find(
+        (c: any[]) => c[0] === 'get-account-mode'
+      )!;
+      const result = await call[2]({});
+      expect(JSON.parse(result.content[0].text)).toEqual({ mode: 'service-account' });
     });
 
     it('keeps the service account registered across manage-accounts reloads', async () => {

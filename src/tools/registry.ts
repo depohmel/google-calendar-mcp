@@ -1088,11 +1088,11 @@ export class ToolRegistry {
    * @throws Error if any tool name is invalid
    */
   static validateToolNames(toolNames: string[]): void {
-    const availableTools = new Set([...this.getAvailableToolNames(), 'manage-accounts']);
+    const availableTools = new Set([...this.getAvailableToolNames(), 'manage-accounts', 'get-account-mode']);
     const invalidTools = toolNames.filter(name => !availableTools.has(name));
 
     if (invalidTools.length > 0) {
-      const available = [...this.getAvailableToolNames(), 'manage-accounts'].join(', ');
+      const available = [...this.getAvailableToolNames(), 'manage-accounts', 'get-account-mode'].join(', ');
       throw new Error(
         `Invalid tool name(s): ${invalidTools.join(', ')}. ` +
         `Available tools: ${available}`

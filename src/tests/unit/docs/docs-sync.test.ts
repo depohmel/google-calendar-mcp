@@ -15,8 +15,8 @@ import { CONFIG_ENV_VARS } from '../../../config/AppConfig.js';
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..');
 const readDoc = (relativePath: string) => readFileSync(resolve(repoRoot, relativePath), 'utf-8');
 
-// manage-accounts is registered separately from ToolRegistry but is always exposed
-const allToolNames = [...ToolRegistry.getAvailableToolNames(), 'manage-accounts'];
+// manage-accounts and get-account-mode are registered separately from ToolRegistry but are always exposed
+const allToolNames = [...ToolRegistry.getAvailableToolNames(), 'manage-accounts', 'get-account-mode'];
 
 function sectionAfter(content: string, heading: string): string {
   const start = content.indexOf(heading);

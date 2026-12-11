@@ -75,9 +75,9 @@ describe('Tool Filtering', () => {
       }).not.toThrow();
     });
 
-    it('should allow manage-accounts in the allowlist', () => {
+    it('should allow always-available tools in the allowlist', () => {
       expect(() => {
-        ToolRegistry.validateToolNames(['manage-accounts', 'list-events']);
+        ToolRegistry.validateToolNames(['manage-accounts', 'get-account-mode', 'list-events']);
       }).not.toThrow();
     });
 

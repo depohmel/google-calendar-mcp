@@ -39,6 +39,7 @@ The server provides calendar management tools that LLMs can use for calendar ope
 - `list-colors` - List legacy event colors; with `calendarId`, also that calendar's event labels
 - `get-current-time` - Get current system time and timezone information
 - `manage-accounts` - Manage Google account authentication (list, add, remove)
+- `get-account-mode` - Report whether the server runs as a service account or user OAuth (no arguments, no Google API calls)
 
 ## Key Features
 

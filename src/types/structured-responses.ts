@@ -467,6 +467,13 @@ export interface AccountStatusResponse {
 }
 
 /**
+ * Response format for account mode queries
+ */
+export interface AccountModeResponse {
+  mode: 'service-account' | 'user';
+}
+
+/**
  * Response format for removing an account
  */
 export interface RemoveAccountResponse {

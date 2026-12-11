@@ -21,6 +21,8 @@ import { ManageAccountsHandler, ServerContext } from './handlers/core/ManageAcco
 import { z } from 'zod';
 import { CalendarRegistry } from './services/CalendarRegistry.js';
 import { getDefaultCalendarId } from './config/AppConfig.js';
+import { createStructuredResponse } from './utils/response-builder.js';
+import { AccountModeResponse } from './types/structured-responses.js';
 
 // Import transport handlers
 import { StdioTransportHandler } from './transports/stdio.js';
@@ -167,10 +169,11 @@ export class GoogleCalendarMcpServer {
   }
 
   /**
-   * Register the manage-accounts tool that needs access to server internals.
-   * This tool is special because it:
-   * - Doesn't require existing authentication (for 'add' action)
-   * - Needs access to authServer, tokenManager, etc.
+   * Register the account management tools that need access to server internals.
+   * These tools are special because they:
+   * - manage-accounts doesn't require existing authentication (for 'add' action)
+   * - get-account-mode reports auth mode without any Google API call
+   * - Both need access to authServer, tokenManager, serviceAccount, etc.
    */
   private registerAccountManagementTools(server: McpServer): void {
     // Use arrow functions to keep `this` reference current after reloadAccounts()
@@ -213,6 +216,26 @@ export class GoogleCalendarMcpServer {
       },
       async (args) => {
         return manageAccountsHandler.runTool(args, serverContext);
+      }
+    );
+
+    server.registerTool(
+      'get-account-mode',
+      {
+        title: 'Get Account Mode',
+        description: "Report how this server is authenticated: 'service-account' when running on a service account key, 'user' when running on OAuth user accounts. Takes no arguments and never calls Google APIs.",
+        inputSchema: {},
+        annotations: {
+          readOnlyHint: true,
+          destructiveHint: false,
+          idempotentHint: true,
+          openWorldHint: false
+        }
+      },
+      async () => {
+        return createStructuredResponse<AccountModeResponse>({
+          mode: self.serviceAccount !== null ? 'service-account' : 'user'
+        });
       }
     );
   }
