@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import * as path from 'path';
 import { readdirSync, readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
-import { ConfigError, formatResolvedConfig, getDefaultCalendarId, getServiceAccountConfig, isDefaultCalendarConfigured, loadAppConfig } from '../../../config/AppConfig.js';
+import { ConfigError, formatResolvedConfig, getDefaultCalendarId, getDefaultTimeZone, getServiceAccountConfig, isDefaultCalendarConfigured, loadAppConfig } from '../../../config/AppConfig.js';
 
 // Minimal env so tests don't depend on the developer's shell
 const baseEnv = (overrides: Record<string, string> = {}): NodeJS.ProcessEnv => ({
@@ -220,6 +220,20 @@ describe('isDefaultCalendarConfigured', () => {
   it('is true when a calendar ID is configured', () => {
     expect(isDefaultCalendarConfigured({ GOOGLE_CALENDAR_MCP_DEFAULT_CALENDAR_ID: 'unit-test-calendar@group.calendar.google.com' }))
       .toBe(true);
+  });
+});
+
+describe('getDefaultTimeZone', () => {
+  it('returns undefined when unset, blank, or not a valid IANA zone', () => {
+    expect(getDefaultTimeZone(baseEnv())).toBeUndefined();
+    expect(getDefaultTimeZone(baseEnv({ GOOGLE_CALENDAR_MCP_DEFAULT_TIMEZONE: '' }))).toBeUndefined();
+    expect(getDefaultTimeZone(baseEnv({ GOOGLE_CALENDAR_MCP_DEFAULT_TIMEZONE: 'Mars/Olympus_Mons' }))).toBeUndefined();
+    expect(getDefaultTimeZone(baseEnv({ GOOGLE_CALENDAR_MCP_DEFAULT_TIMEZONE: 'not a zone' }))).toBeUndefined();
+  });
+
+  it('accepts a valid IANA zone, including an explicit UTC', () => {
+    expect(getDefaultTimeZone(baseEnv({ GOOGLE_CALENDAR_MCP_DEFAULT_TIMEZONE: 'America/Chicago' }))).toBe('America/Chicago');
+    expect(getDefaultTimeZone(baseEnv({ GOOGLE_CALENDAR_MCP_DEFAULT_TIMEZONE: ' UTC ' }))).toBe('UTC');
   });
 });
 

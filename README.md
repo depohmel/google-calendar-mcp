@@ -329,9 +329,10 @@ CLI flags take precedence over environment variables. Malformed values (for exam
 | `GOOGLE_APPLICATION_CREDENTIALS` |  | unset | Ambient Google credentials file, used when this server has no OAuth credentials file |
 | `GOOGLE_SERVICE_ACCOUNT_SUBJECT` |  | unset | Workspace user to impersonate with domain-wide delegation |
 | `GOOGLE_CALENDAR_MCP_TOKEN_PATH` |  | `$XDG_CONFIG_HOME/google-calendar-mcp/tokens.json` | Custom token storage location |
+| `GOOGLE_CALENDAR_MCP_DEFAULT_CALENDAR_ID` |  | `primary` | Calendar ID used when a tool call omits `calendarId`: `list-events`, `search-events`, `create-event`, and `create-events` query it, and `get-freebusy`, `get-current-time`, and the agenda prompts resolve naive times in its time zone. Set it to a calendar the credentials can access (e.g. a shared calendar ID) when the Google `primary` alias is not readable; the literal `primary` value still works when passed explicitly |
+| `GOOGLE_CALENDAR_MCP_DEFAULT_TIMEZONE` |  | unset | IANA timezone used when the target calendar does not provide one (e.g. shared or service-account calendars whose zone would otherwise default to UTC) |
 | `XDG_CONFIG_HOME` |  | `~/.config` | Base config directory for token storage (ignored if GOOGLE_CALENDAR_MCP_TOKEN_PATH is set) |
 | `GOOGLE_ACCOUNT_MODE` |  | `normal` | Account nickname used for single-account operations and the `auth` command |
-| `GOOGLE_CALENDAR_MCP_DEFAULT_CALENDAR_ID` |  | `primary` | Calendar ID used when a tool call omits `calendarId`: `list-events`, `search-events`, and `create-events` query it, and `get-freebusy`, `get-current-time`, and the agenda prompts resolve naive times in its time zone. Set it to a calendar the credentials can access (e.g. a shared calendar ID) when the Google `primary` alias is not readable; the literal `primary` value still works when passed explicitly |
 | `ENABLED_TOOLS` | `--enable-tools` | all tools | Comma-separated list of tools to expose (see Tool Filtering) |
 | `TRANSPORT` | `--transport` | `stdio` | Transport type: `stdio` or `http` |
 | `PORT` | `--port` | `3000` | HTTP transport port (1-65535) |

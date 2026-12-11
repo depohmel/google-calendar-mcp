@@ -939,4 +939,43 @@ describe('CreateEventsHandler', () => {
       expect(ids.every(isValidEventId)).toBe(true);
     });
   });
+
+  describe('Default calendar resolution', () => {
+    afterEach(() => {
+      delete process.env.GOOGLE_CALENDAR_MCP_DEFAULT_CALENDAR_ID;
+    });
+
+    it('uses GOOGLE_CALENDAR_MCP_DEFAULT_CALENDAR_ID when no calendarId is given', async () => {
+      process.env.GOOGLE_CALENDAR_MCP_DEFAULT_CALENDAR_ID = 'team@group.calendar.google.com';
+      mockCalendar.events.insert
+        .mockResolvedValueOnce({ data: makeMockEvent({ id: 'e1' }) })
+        .mockResolvedValueOnce({ data: makeMockEvent({ id: 'e2' }) });
+
+      const getClientSpy = vi.spyOn(handler as any, 'getClientWithAutoSelection');
+
+      await handler.runTool({
+        events: [
+          { summary: 'Event 1', start: '2025-06-15T09:00:00', end: '2025-06-15T10:00:00' },
+          { summary: 'Event 2', start: '2025-06-15T10:00:00', end: '2025-06-15T11:00:00' },
+        ]
+      }, mockAccounts);
+
+      expect(getClientSpy).toHaveBeenCalledWith(undefined, 'team@group.calendar.google.com', mockAccounts, 'write');
+    });
+
+    it("falls back to 'primary' when the env var is unset", async () => {
+      delete process.env.GOOGLE_CALENDAR_MCP_DEFAULT_CALENDAR_ID;
+      mockCalendar.events.insert.mockResolvedValue({ data: makeMockEvent({ id: 'e1' }) });
+
+      const getClientSpy = vi.spyOn(handler as any, 'getClientWithAutoSelection');
+
+      await handler.runTool({
+        events: [
+          { summary: 'Event 1', start: '2025-06-15T09:00:00', end: '2025-06-15T10:00:00' },
+        ]
+      }, mockAccounts);
+
+      expect(getClientSpy).toHaveBeenCalledWith(undefined, 'primary', mockAccounts, 'write');
+    });
+  });
 });

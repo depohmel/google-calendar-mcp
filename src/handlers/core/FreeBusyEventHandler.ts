@@ -158,9 +158,10 @@ export class FreeBusyEventHandler extends BaseToolHandler {
       // 1. Explicit timeZone parameter (highest priority)
       // 2. Once-resolved default calendar timezone (when a default calendar is
       //    configured, every account uses the same zone — see runTool)
-      // 3. Per-account default calendar timezone ('primary' when unconfigured)
-      // 4. UTC if calendar timezone retrieval fails
-      // getCalendarTimezone falls back to UTC (with a stderr warning) on read paths
+      // 3. Per-account default calendar timezone ('primary' when unconfigured),
+      //    resolved by getCalendarTimezone: calendar list → calendar metadata →
+      //    GOOGLE_CALENDAR_MCP_DEFAULT_TIMEZONE → host system timezone → UTC,
+      //    with a stderr warning when the lookups fail
       const timezone = args.timeZone || sharedTimezone || await this.getCalendarTimezone(client, getDefaultCalendarId());
 
       // Convert time boundaries to RFC3339 format for Google Calendar API

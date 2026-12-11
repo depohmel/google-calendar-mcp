@@ -5,7 +5,7 @@ import { GaxiosError } from 'gaxios';
 import { CreateEventsInput } from "../../tools/registry.js";
 import { BaseToolHandler } from "./BaseToolHandler.js";
 import type { calendar_v3 } from 'googleapis';
-import { createTimeObject, usesFallbackTimeZone } from "../../utils/datetime.js";
+import { createTimeObject } from "../../utils/datetime.js";
 import { createStructuredResponse } from "../../utils/response-builder.js";
 import { getDefaultCalendarId } from "../../config/AppConfig.js";
 import { CreateEventsResponse, convertGoogleEventToStructured, StructuredEvent } from "../../types/structured-responses.js";
@@ -87,16 +87,13 @@ export class CreateEventsHandler extends BaseToolHandler {
                     calendarCache.set(cacheKey, calendar);
                 }
 
-                // Cache getCalendarTimezone per unique (account, calendarId, strictness): a lenient
-                // lookup may have fallen back to UTC, which a timezone-naive event must not reuse
+                // Cache getCalendarTimezone per unique (account, calendarId) pair
                 let tz = timeZone;
                 if (!tz) {
-                    const operation = usesFallbackTimeZone(eventInput.start) || usesFallbackTimeZone(eventInput.end)
-                        ? 'write' : 'read';
-                    const tzCacheKey = `${selectedAccountId}:${resolvedCalendarId}:${operation}`;
+                    const tzCacheKey = `${selectedAccountId}:${resolvedCalendarId}`;
                     let cachedTz = timezoneCache.get(tzCacheKey);
                     if (!cachedTz) {
-                        cachedTz = await this.getCalendarTimezone(oauth2Client, resolvedCalendarId, operation);
+                        cachedTz = await this.getCalendarTimezone(oauth2Client, resolvedCalendarId);
                         timezoneCache.set(tzCacheKey, cachedTz);
                     }
                     tz = cachedTz;

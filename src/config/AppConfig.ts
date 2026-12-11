@@ -19,6 +19,7 @@
  */
 import * as path from 'path';
 import { getAccountMode, getSecureTokenPath } from '../auth/paths.js';
+import { isValidTimeZone } from '../utils/datetime.js';
 
 export type TransportType = 'stdio' | 'http';
 export type ConfigSource = 'cli' | 'env' | 'default';
@@ -81,9 +82,10 @@ export const CONFIG_ENV_VARS: readonly EnvVarDoc[] = [
   { name: 'GOOGLE_APPLICATION_CREDENTIALS', defaultValue: 'unset', description: 'Ambient Google credentials file, used when this server has no OAuth credentials file' },
   { name: 'GOOGLE_SERVICE_ACCOUNT_SUBJECT', defaultValue: 'unset', description: 'Workspace user to impersonate with domain-wide delegation' },
   { name: 'GOOGLE_CALENDAR_MCP_TOKEN_PATH', defaultValue: '`$XDG_CONFIG_HOME/google-calendar-mcp/tokens.json`', description: 'Custom token storage location' },
+  { name: 'GOOGLE_CALENDAR_MCP_DEFAULT_CALENDAR_ID', defaultValue: '`primary`', description: 'Calendar ID used when a tool call omits `calendarId`; set it to a calendar the credentials actually own when `primary` is not readable' },
+  { name: 'GOOGLE_CALENDAR_MCP_DEFAULT_TIMEZONE', defaultValue: 'unset', description: 'IANA timezone used when the target calendar does not provide one (e.g. shared or service-account calendars whose zone would otherwise default to UTC)' },
   { name: 'XDG_CONFIG_HOME', defaultValue: '`~/.config`', description: 'Base config directory for token storage (ignored if GOOGLE_CALENDAR_MCP_TOKEN_PATH is set)' },
   { name: 'GOOGLE_ACCOUNT_MODE', defaultValue: '`normal`', description: 'Account nickname used for single-account operations and the `auth` command' },
-  { name: 'GOOGLE_CALENDAR_MCP_DEFAULT_CALENDAR_ID', defaultValue: '`primary`', description: 'Calendar ID used when a tool call omits `calendarId`; set it to a calendar the credentials actually own when `primary` is not readable' },
   { name: 'ENABLED_TOOLS', cliFlag: '--enable-tools', defaultValue: 'all tools', description: 'Comma-separated list of tools to expose (see Tool Filtering)' },
   { name: 'TRANSPORT', cliFlag: '--transport', defaultValue: '`stdio`', description: 'Transport type: `stdio` or `http`' },
   { name: 'PORT', cliFlag: '--port', defaultValue: '`3000`', description: 'HTTP transport port (1-65535)' },
@@ -233,6 +235,19 @@ export function getDefaultCalendarId(env: Env = process.env): string {
 export function isDefaultCalendarConfigured(env: Env = process.env): boolean {
   const raw = envValue(env, DEFAULT_CALENDAR_ID_ENV)?.trim();
   return Boolean(raw);
+}
+
+export const DEFAULT_TIMEZONE_ENV = 'GOOGLE_CALENDAR_MCP_DEFAULT_TIMEZONE';
+
+/**
+ * The IANA timezone to use when the target calendar cannot provide one
+ * (GOOGLE_CALENDAR_MCP_DEFAULT_TIMEZONE). Returns undefined when unset, blank, or
+ * not a valid IANA zone, so callers can continue down their own fallback chain.
+ */
+export function getDefaultTimeZone(env: Env = process.env): string | undefined {
+  const raw = envValue(env, DEFAULT_TIMEZONE_ENV)?.trim();
+  if (!raw) return undefined;
+  return isValidTimeZone(raw) ? raw : undefined;
 }
 
 /** True when NODE_ENV=test (set automatically by vitest). */
